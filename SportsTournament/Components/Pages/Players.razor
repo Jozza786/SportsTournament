@@ -1,0 +1,247 @@
+@page "/players"
+@inject IPlayerService PlayerService
+@inject ITeamService TeamService
+@inject IJSRuntime JS
+
+@* Q1 + Q3: players page - search/filter, create, update and delete player
+   records. Validation: required fields, jersey range 1-99 (data annotations)
+   and jersey uniqueness per team (business rule in PlayerService, LINQ Any). *@
+
+<PageTitle>Players | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">Players</h1>
+<p class="page-subtitle">Register players, assign jersey numbers (1-99, unique per team) and positions.</p>
+
+@if (_formError is not null)
+{
+    <div class="alert alert-error">@_formError</div>
+}
+
+<div class="toolbar">
+    <input type="search" class="input search" placeholder="Search by name or position..."
+           value="@_searchTerm" @oninput="OnSearchChanged" />
+    <select class="input" value="@TeamFilterText" @onchange="OnTeamFilterChanged">
+        <option value="">All teams</option>
+        @foreach (var t in _teamOptions)
+        {
+            <option value="@t.TeamId">@t.Name</option>
+        }
+    </select>
+    <button class="btn btn-primary" @onclick="OpenAddForm">+ Add Player</button>
+</div>
+
+@if (_showForm)
+{
+    <div class="card form-card">
+        <h2>@(_model.PlayerId == 0 ? "Register a new player" : $"Edit player: {_model.FullName}")</h2>
+
+        <EditForm Model="_model" OnValidSubmit="SaveAsync" OnInvalidSubmit="OnInvalidSubmit">
+            <DataAnnotationsValidator />
+            <div class="form-grid">
+                <div class="field">
+                    <label for="p-name">Player name *</label>
+                    <InputText id="p-name" @bind-Value="_model.FullName" placeholder="e.g. Ahmed Raza" />
+                    <ValidationMessage For="() => _model.FullName" />
+                </div>
+                <div class="field">
+                    <label for="p-jersey">Jersey number (1-99) *</label>
+                    <InputNumber id="p-jersey" @bind-Value="_model.JerseyNumber" />
+                    <ValidationMessage For="() => _model.JerseyNumber" />
+                </div>
+                <div class="field">
+                    <label for="p-position">Position *</label>
+                    <select id="p-position" @bind="_model.Position">
+                        <option value="Goalkeeper">Goalkeeper</option>
+                        <option value="Defender">Defender</option>
+                        <option value="Midfielder">Midfielder</option>
+                        <option value="Forward">Forward</option>
+                        <option value="Batsman">Batsman</option>
+                        <option value="Bowler">Bowler</option>
+                        <option value="All-Rounder">All-Rounder</option>
+                        <option value="Wicket-Keeper">Wicket-Keeper</option>
+                    </select>
+                    <ValidationMessage For="() => _model.Position" />
+                </div>
+                <div class="field">
+                    <label for="p-team">Team *</label>
+                    <select id="p-team" @bind="_model.TeamId">
+                        <option value="0">Select a team...</option>
+                        @foreach (var t in _teamOptions)
+                        {
+                            <option value="@t.TeamId">@t.Name</option>
+                        }
+                    </select>
+                    @if (_triedSubmit && _model.TeamId == 0)
+                    {
+                        <span class="validation-error">Please select a team.</span>
+                    }
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save player</button>
+                <button type="button" class="btn" @onclick="CloseForm">Cancel</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@if (_loading)
+{
+    <div class="loading">Loading players...</div>
+}
+else if (_players.Count == 0)
+{
+    <div class="empty-state">
+        <h2>No players found</h2>
+        <p>Try a different search term or register a new player.</p>
+    </div>
+}
+else
+{
+    <div class="card table-card">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Player</th>
+                    <th>Position</th>
+                    <th>Team</th>
+                    <th class="actions-col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in _players)
+                {
+                    <tr>
+                        <td><span class="badge badge-neutral">@p.JerseyNumber</span></td>
+                        <td><strong>@p.FullName</strong></td>
+                        <td>@p.Position</td>
+                        <td>@p.TeamName</td>
+                        <td class="actions-col">
+                            <button class="btn btn-sm" @onclick="() => EditAsync(p.PlayerId)">Edit</button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(p)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<PlayerListItem> _players = new();
+    private List<TeamOption> _teamOptions = new();
+    private string? _searchTerm;
+    private int? _teamFilter;
+    private Player _model = new();
+    private bool _loading = true;
+    private bool _showForm;
+    private bool _triedSubmit;
+    private string? _formError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _teamOptions = await TeamService.GetTeamOptionsAsync();
+            await LoadAsync();
+        }
+        catch (Exception)
+        {
+            _formError = "Could not load players. Make sure SQL Server is running and the connection string is correct.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _players = await PlayerService.GetPlayersAsync(_searchTerm, _teamFilter);
+    }
+
+    private async Task OnSearchChanged(ChangeEventArgs e)
+    {
+        _searchTerm = e.Value?.ToString();
+        await LoadAsync();
+    }
+
+    private string TeamFilterText => _teamFilter?.ToString() ?? string.Empty;
+
+    private async Task OnTeamFilterChanged(ChangeEventArgs e)
+    {
+        _teamFilter = int.TryParse(e.Value?.ToString(), out var id) && id > 0 ? id : null;
+        await LoadAsync();
+    }
+
+    private void OpenAddForm()
+    {
+        _model = new Player();
+        _triedSubmit = false;
+        _formError = null;
+        _showForm = true;
+    }
+
+    private async Task EditAsync(int id)
+    {
+        var existing = await PlayerService.GetPlayerAsync(id);
+        if (existing is null)
+        {
+            _formError = "Player not found.";
+            return;
+        }
+
+        _model = existing;
+        _triedSubmit = false;
+        _formError = null;
+        _showForm = true;
+    }
+
+    private void CloseForm() => _showForm = false;
+
+    private void OnInvalidSubmit()
+    {
+        _triedSubmit = true;
+        _formError = "Please correct the highlighted fields and try again.";
+    }
+
+    private async Task SaveAsync()
+    {
+        _triedSubmit = true;
+        _formError = null;
+
+        if (_model.TeamId == 0)
+        {
+            _formError = "Please select a team for this player.";
+            return;
+        }
+
+        var result = _model.PlayerId == 0
+            ? await PlayerService.AddPlayerAsync(_model)
+            : await PlayerService.UpdatePlayerAsync(_model);
+
+        if (!result.Success)
+        {
+            _formError = result.Error;
+            return;
+        }
+
+        _showForm = false;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(PlayerListItem player)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm",
+            $"Delete player '{player.FullName}' (#{player.JerseyNumber}, {player.TeamName})?");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        var result = await PlayerService.DeletePlayerAsync(player.PlayerId);
+        _formError = result.Success ? null : result.Error;
+        await LoadAsync();
+    }
+}

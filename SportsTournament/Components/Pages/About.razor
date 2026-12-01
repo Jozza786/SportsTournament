@@ -1,0 +1,134 @@
+@page "/about"
+@inject IScoringRule ScoringRule
+
+@* Q5 (1 mark): "Code comments and clear architecture explanation" - this page
+   documents the architecture, the SOLID principles and where every required
+   LINQ feature lives, together with inline comments in the actual code. *@
+
+<PageTitle>About | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">About this project</h1>
+<p class="page-subtitle">
+    Sports Tournament and Team Management System - CS-284L Visual Programming Lab Task
+    (20 November 2026), Air University Islamabad.
+</p>
+
+<div class="card">
+    <h2>What it does</h2>
+    <p>
+        A database-driven Blazor application that manages tournaments, team registrations,
+        players, match fixtures, scores, results and a points table. Data is stored in
+        SQL Server through Entity Framework Core (Code First + migrations); the UI is a
+        Blazor Web App using Interactive Server rendering. Users can search teams and
+        players, filter and sort fixtures by tournament / date / status, record match
+        results, and see live dashboard statistics.
+    </p>
+    <p><strong>Scoring rule:</strong> @ScoringRule.Name (applied consistently by PointsTableService).</p>
+</div>
+
+<div class="card">
+    <h2>Pages and routes</h2>
+    <table class="data-table">
+        <thead><tr><th>Route</th><th>Page</th><th>Purpose</th></tr></thead>
+        <tbody>
+            <tr><td>/</td><td>Dashboard</td><td>Statistic cards, tournament overview, next fixtures, recent results</td></tr>
+            <tr><td>/tournaments</td><td>Tournaments</td><td>CRUD for tournaments with validation</td></tr>
+            <tr><td>/teams</td><td>Teams</td><td>CRUD + search/filter for teams</td></tr>
+            <tr><td>/teams/{Id:int}</td><td>Team details</td><td>Route-parameter page: squad and fixtures of one team</td></tr>
+            <tr><td>/players</td><td>Players</td><td>CRUD + search/filter for players (jersey 1-99, unique per team)</td></tr>
+            <tr><td>/matches</td><td>Matches</td><td>Fixture CRUD, filters by tournament/status/date, date sorting, paging</td></tr>
+            <tr><td>/match-results</td><td>Match Result Entry</td><td>Record final scores; flips Status to Completed</td></tr>
+            <tr><td>/points-table</td><td>Points Table</td><td>Played / Won / Drawn / Lost / GF / GA / GD / Pts per team</td></tr>
+            <tr><td>/about</td><td>About</td><td>This architecture explanation</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Layered architecture (SRP)</h2>
+    <p>
+        The solution is split into three layers so no class mixes responsibilities:
+    </p>
+    <ul class="doc-list">
+        <li><strong>UI layer</strong> - Razor components in Components/Pages call services through interfaces (@@inject). No EF Core code appears in any component.</li>
+        <li><strong>Service layer</strong> - Services/ contains business rules (duplicate names, jersey uniqueness, same-tournament teams, scoring rule, points calculation). Services depend on repository abstractions via constructor injection.</li>
+        <li><strong>Data-access layer</strong> - Repositories/ contains all EF Core/LINQ-to-SQL code; Data/ApplicationDbContext.cs defines the model and Migrations/ holds the Code First migration.</li>
+    </ul>
+</div>
+
+<div class="card">
+    <h2>SOLID principles in this codebase</h2>
+    <table class="data-table">
+        <thead><tr><th>Principle</th><th>Where to look</th></tr></thead>
+        <tbody>
+            <tr>
+                <td><strong>SRP</strong></td>
+                <td>Repositories/* = data access only; Services/* = business rules only; Components/Pages/* = UI only.</td>
+            </tr>
+            <tr>
+                <td><strong>DIP</strong></td>
+                <td>TeamService, MatchService, PointsTableService, ... receive ITeamRepository/IMatchRepository/... through constructors (abstractions, not concrete DbContext). Pages depend on ITeamService etc.</td>
+            </tr>
+            <tr>
+                <td><strong>OCP</strong></td>
+                <td>GenericRepository&lt;T&gt; is extended by TeamRepository etc. without modification; IScoringRule allows a new points system to be added by registering a new implementation in Program.cs.</td>
+            </tr>
+            <tr>
+                <td><strong>LSP</strong></td>
+                <td>Any IScoringRule implementation (e.g. a 2-points-per-win variant) can replace StandardScoringRule wherever the interface is used; derived repositories honour the IGenericRepository contract.</td>
+            </tr>
+            <tr>
+                <td><strong>ISP</strong></td>
+                <td>ITournamentRepository, ITeamRepository, IPlayerRepository, IMatchRepository each expose only the operations their domain needs - no god-interface.</td>
+            </tr>
+            <tr>
+                <td><strong>DI</strong></td>
+                <td>Program.cs registers DbContext factory, repositories, services and the scoring rule; everything is resolved through Microsoft.Extensions.DependencyInjection.</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Required LINQ features and where they live</h2>
+    <table class="data-table">
+        <thead><tr><th>Requirement</th><th>Implementation</th></tr></thead>
+        <tbody>
+            <tr>
+                <td>Query syntax</td>
+                <td>TeamRepository.GetByTournamentAsync ("select teams from a selected tournament"), MatchRepository.GetStatusCountsAsync and GetPlayedCountsPerTournamentAsync (group by), TournamentRepository.GetTeamCountsPerTournamentAsync (group by).</td>
+            </tr>
+            <tr>
+                <td>Method syntax (Where/Select)</td>
+                <td>TeamRepository.SearchAsync and PlayerRepository.SearchAsync (search + filter + projection).</td>
+            </tr>
+            <tr>
+                <td>Sorting and paging</td>
+                <td>MatchRepository.GetFixturesAsync - OrderBy/OrderByDescending with Skip/Take paging; MatchRepository.GetRecentResultsAsync/GetUpcomingAsync use Take.</td>
+            </tr>
+            <tr>
+                <td>Grouping and aggregation</td>
+                <td>DashboardService (matches per tournament, teams per tournament, status chips), MatchRepository.GetStatusCountsAsync, PointsTableService.GetTableAsync.</td>
+            </tr>
+            <tr>
+                <td>Points table calculations</td>
+                <td>PointsTableService.GetTableAsync - flatMap (SelectMany) + GroupBy + Sum/Count + rule-based points, ordered by points, goal difference, goals for.</td>
+            </tr>
+            <tr>
+                <td>Any / FirstOrDefault</td>
+                <td>TeamRepository.NameExistsAsync/HasMatchesAsync, PlayerRepository.JerseyNumberExistsAsync (Any), MatchService.SaveResultAsync and MatchRepository.GetWithTeamsAsync (FirstOrDefault).</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Technology stack</h2>
+    <ul class="doc-list">
+        <li>Blazor Web App - Interactive Server render mode (.NET 8)</li>
+        <li>Entity Framework Core 8 (Code First, migrations, SQL Server provider)</li>
+        <li>Microsoft SQL Server / LocalDB as the persistent database</li>
+        <li>LINQ (query + method syntax) for filtering, sorting, projection, grouping and statistics</li>
+        <li>Repository + Service architecture with constructor-based Dependency Injection</li>
+    </ul>
+</div>

@@ -1,0 +1,221 @@
+@page "/match-results"
+@inject IMatchService MatchService
+@inject ITournamentService TournamentService
+
+@* Q1 + Q3: Match Result Entry page. Pick a scheduled fixture, enter both
+   scores, and the service persists the result and flips the status to
+   "Completed" so the fixture feeds the points table (Q4). *@
+
+<PageTitle>Match Result Entry | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">Match Result Entry</h1>
+<p class="page-subtitle">Record the final score of a scheduled fixture. Results update the points table automatically.</p>
+
+@if (_successMessage is not null)
+{
+    <div class="alert alert-success">@_successMessage</div>
+}
+@if (_formError is not null)
+{
+    <div class="alert alert-error">@_formError</div>
+}
+
+<div class="card form-card">
+    <h2>1. Select the match</h2>
+
+    <div class="form-grid">
+        <div class="field">
+            <label for="r-tournament">Tournament</label>
+            <select id="r-tournament" value="@TournamentFilterText" @onchange="OnTournamentChanged">
+                <option value="">All tournaments</option>
+                @foreach (var t in _tournamentOptions)
+                {
+                    <option value="@t.Id">@t.Label</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="r-match">Scheduled match *</label>
+            <select id="r-match" @bind="_selectedMatchId" @bind:after="OnMatchSelected">
+                <option value="0">Select a scheduled match...</option>
+                @foreach (var m in _scheduled)
+                {
+                    <option value="@m.MatchId">@m.MatchDateTime.ToString("dd MMM HH:mm") - @(m.HomeTeam?.Name) vs @(m.AwayTeam?.Name) (@m.Venue)</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (_selectedMatch is not null)
+    {
+        <dl class="detail-grid">
+            <div><dt>Fixture</dt><dd>@_selectedMatch.HomeTeam?.Name vs @_selectedMatch.AwayTeam?.Name</dd></div>
+            <div><dt>Kick-off</dt><dd>@_selectedMatch.MatchDateTime.ToString("ddd, dd MMM yyyy HH:mm")</dd></div>
+            <div><dt>Venue</dt><dd>@_selectedMatch.Venue</dd></div>
+        </dl>
+
+        <h2>2. Enter the final score</h2>
+
+        <EditForm Model="_selectedMatch" OnValidSubmit="SaveResultAsync" OnInvalidSubmit="OnInvalidSubmit">
+            <DataAnnotationsValidator />
+            <div class="score-row">
+                <div class="score-team">@(_selectedMatch.HomeTeam?.Name ?? "Home")</div>
+                <div class="score-inputs">
+                    <InputNumber class="score-input" @bind-Value="_selectedMatch.HomeScore" aria-label="Home score" />
+                    <span class="score-dash">-</span>
+                    <InputNumber class="score-input" @bind-Value="_selectedMatch.AwayScore" aria-label="Away score" />
+                </div>
+                <div class="score-team">@(_selectedMatch.AwayTeam?.Name ?? "Away")</div>
+            </div>
+            <ValidationMessage For="() => _selectedMatch.HomeScore" />
+            <ValidationMessage For="() => _selectedMatch.AwayScore" />
+            <p class="muted">Both scores are required (0-500). The match status becomes "Completed".</p>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save result</button>
+            </div>
+        </EditForm>
+    }
+    else
+    {
+        <p class="muted">No scheduled match selected. Matches disappear from this list once their result is recorded.</p>
+    }
+</div>
+
+<div class="card">
+    <h2>Recently completed results</h2>
+    @if (_recentResults.Count == 0)
+    {
+        <p class="muted">No completed matches yet.</p>
+    }
+    else
+    {
+        <table class="data-table">
+            <thead>
+                <tr><th>Date</th><th>Tournament</th><th>Home</th><th>Score</th><th>Away</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var m in _recentResults)
+                {
+                    <tr>
+                        <td>@m.MatchDateTime.ToString("dd MMM yyyy")</td>
+                        <td>@m.TournamentTitle</td>
+                        <td>@m.HomeTeamName</td>
+                        <td><strong>@m.HomeScore - @m.AwayScore</strong></td>
+                        <td>@m.AwayTeamName</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    /// <summary>Optional query parameter: /match-results?matchId=5 preselects a fixture
+    /// (used by the "Result" button on the Matches page).</summary>
+    [SupplyParameterFromQuery(Name = "matchId")] public int? MatchIdFromQuery { get; set; }
+
+    private List<Match> _scheduled = new();
+    private List<MatchListItem> _recentResults = new();
+    private List<TournamentOption> _tournamentOptions = new();
+    private Match? _selectedMatch;
+    private int _selectedMatchId;
+    private int? _tournamentFilter;
+    private string? _formError;
+    private string? _successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tournamentOptions = await TournamentService.GetOptionsAsync();
+            _recentResults = await MatchService.GetFixturesAsync(new MatchFilter { Status = "Completed", NewestFirst = true, PageSize = 5 });
+
+            if (MatchIdFromQuery.HasValue)
+            {
+                _selectedMatch = await MatchService.GetMatchAsync(MatchIdFromQuery.Value);
+                _selectedMatchId = _selectedMatch is { Status: "Scheduled" } ? _selectedMatch.MatchId : 0;
+                if (_selectedMatch is { Status: "Scheduled" })
+                {
+                    _tournamentFilter = _selectedMatch.TournamentId;
+                }
+                else
+                {
+                    _selectedMatch = null;
+                    _selectedMatchId = 0;
+                    _formError = "That match is not scheduled anymore - its result may already be recorded.";
+                }
+            }
+
+            await LoadScheduledAsync();
+        }
+        catch (Exception)
+        {
+            _formError = "Could not load matches. Make sure SQL Server is running and the connection string is correct.";
+        }
+    }
+
+    private async Task LoadScheduledAsync()
+    {
+        _scheduled = await MatchService.GetScheduledMatchesAsync(_tournamentFilter);
+    }
+
+    private string TournamentFilterText => _tournamentFilter?.ToString() ?? string.Empty;
+
+    private async Task OnTournamentChanged(ChangeEventArgs e)
+    {
+        _tournamentFilter = int.TryParse(e.Value?.ToString(), out var id) && id > 0 ? id : null;
+        _selectedMatch = null;
+        _selectedMatchId = 0;
+        await LoadScheduledAsync();
+    }
+
+    private async Task OnMatchSelected()
+    {
+        _selectedMatch = _selectedMatchId > 0 ? await MatchService.GetMatchAsync(_selectedMatchId) : null;
+        _successMessage = null;
+        _formError = null;
+    }
+
+    private void OnInvalidSubmit()
+    {
+        _formError = "Please check the entered scores (0-500, both required).";
+    }
+
+    // Q3: persists the result in SQL Server; Q4: completed matches feed the points table.
+    private async Task SaveResultAsync()
+    {
+        _successMessage = null;
+        _formError = null;
+
+        if (_selectedMatch is null)
+        {
+            return;
+        }
+
+        if (_selectedMatch.HomeScore is null || _selectedMatch.AwayScore is null)
+        {
+            _formError = "Both home and away scores are required.";
+            return;
+        }
+
+        var result = await MatchService.SaveResultAsync(_selectedMatch.MatchId, _selectedMatch.HomeScore, _selectedMatch.AwayScore);
+        if (!result.Success)
+        {
+            _formError = result.Error;
+            return;
+        }
+
+        var h = _selectedMatch.HomeTeam?.Name ?? "Home";
+        var a = _selectedMatch.AwayTeam?.Name ?? "Away";
+        var hs = _selectedMatch.HomeScore ?? 0;
+        var asg = _selectedMatch.AwayScore ?? 0;
+        var outcome = hs > asg ? $"{h} wins" : hs < asg ? $"{a} wins" : "Draw";
+
+        _successMessage = $"Full time: {h} {hs} - {asg} {a} ({outcome}). The points table has been updated.";
+        _selectedMatch = null;
+        _selectedMatchId = 0;
+
+        await LoadScheduledAsync();
+        _recentResults = await MatchService.GetFixturesAsync(new MatchFilter { Status = "Completed", NewestFirst = true, PageSize = 5 });
+    }
+}

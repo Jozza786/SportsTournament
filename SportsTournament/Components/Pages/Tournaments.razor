@@ -1,0 +1,215 @@
+@page "/tournaments"
+@inject ITournamentService TournamentService
+@inject IJSRuntime JS
+
+@* Q1 + Q3: tournaments page - list, create, update and delete tournament
+   records, with form validation and delete confirmation. *@
+
+<PageTitle>Tournaments | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">Tournaments</h1>
+<p class="page-subtitle">Create tournaments, set their dates and status, and manage registrations.</p>
+
+@if (_formError is not null)
+{
+    <div class="alert alert-error">@_formError</div>
+}
+
+<div class="toolbar">
+    <span class="muted">@_tournaments.Count tournament(s)</span>
+    <button class="btn btn-primary" @onclick="OpenAddForm">+ Add Tournament</button>
+</div>
+
+@if (_showForm)
+{
+    <div class="card form-card">
+        <h2>@(_model.TournamentId == 0 ? "Create tournament" : $"Edit tournament: {_model.Title}")</h2>
+
+        <EditForm Model="_model" OnValidSubmit="SaveAsync" OnInvalidSubmit="OnInvalidSubmit">
+            <DataAnnotationsValidator />
+            <div class="form-grid">
+                <div class="field">
+                    <label for="t-title">Title *</label>
+                    <InputText id="t-title" @bind-Value="_model.Title" placeholder="e.g. CS-284L Premier League" />
+                    <ValidationMessage For="() => _model.Title" />
+                </div>
+                <div class="field">
+                    <label for="t-sport">Sport *</label>
+                    <select id="t-sport" @bind="_model.Sport">
+                        <option value="Football">Football</option>
+                        <option value="Cricket">Cricket</option>
+                        <option value="Hockey">Hockey</option>
+                        <option value="Basketball">Basketball</option>
+                        <option value="Volleyball">Volleyball</option>
+                    </select>
+                    <ValidationMessage For="() => _model.Sport" />
+                </div>
+                <div class="field">
+                    <label for="t-start">Start date *</label>
+                    <InputDate id="t-start" Type="InputDateType.Date" @bind-Value="_model.StartDate" />
+                    <ValidationMessage For="() => _model.StartDate" />
+                </div>
+                <div class="field">
+                    <label for="t-end">End date *</label>
+                    <InputDate id="t-end" Type="InputDateType.Date" @bind-Value="_model.EndDate" />
+                    <ValidationMessage For="() => _model.EndDate" />
+                </div>
+                <div class="field">
+                    <label for="t-status">Status *</label>
+                    <select id="t-status" @bind="_model.Status">
+                        <option value="Upcoming">Upcoming</option>
+                        <option value="Ongoing">Ongoing</option>
+                        <option value="Completed">Completed</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save tournament</button>
+                <button type="button" class="btn" @onclick="CloseForm">Cancel</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@if (_loading)
+{
+    <div class="loading">Loading tournaments...</div>
+}
+else if (_tournaments.Count == 0)
+{
+    <div class="empty-state">
+        <h2>No tournaments yet</h2>
+        <p>Use the button above to create your first tournament.</p>
+    </div>
+}
+else
+{
+    <div class="card table-card">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Sport</th>
+                    <th>Starts</th>
+                    <th>Ends</th>
+                    <th>Status</th>
+                    <th class="actions-col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in _tournaments)
+                {
+                    <tr>
+                        <td><strong>@t.Title</strong></td>
+                        <td>@t.Sport</td>
+                        <td>@t.StartDate.ToString("dd MMM yyyy")</td>
+                        <td>@t.EndDate.ToString("dd MMM yyyy")</td>
+                        <td><span class="badge @StatusClass(t.Status)">@t.Status</span></td>
+                        <td class="actions-col">
+                            <button class="btn btn-sm" @onclick="() => EditAsync(t.TournamentId)">Edit</button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(t)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Tournament> _tournaments = new();
+    private Tournament _model = new();
+    private bool _loading = true;
+    private bool _showForm;
+    private string? _formError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadAsync();
+        }
+        catch (Exception)
+        {
+            _formError = "Could not load tournaments. Make sure SQL Server is running and the connection string is correct.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _tournaments = await TournamentService.GetTournamentsAsync();
+    }
+
+    private void OpenAddForm()
+    {
+        _model = new Tournament();
+        _formError = null;
+        _showForm = true;
+    }
+
+    private async Task EditAsync(int id)
+    {
+        var existing = await TournamentService.GetTournamentAsync(id);
+        if (existing is null)
+        {
+            _formError = "Tournament not found.";
+            return;
+        }
+
+        _model = existing;
+        _formError = null;
+        _showForm = true;
+    }
+
+    private void CloseForm() => _showForm = false;
+
+    private void OnInvalidSubmit()
+    {
+        // Q1: usable feedback for invalid form input
+        _formError = "Please correct the highlighted fields and try again.";
+    }
+
+    private async Task SaveAsync()
+    {
+        _formError = null;
+
+        var result = _model.TournamentId == 0
+            ? await TournamentService.AddTournamentAsync(_model)
+            : await TournamentService.UpdateTournamentAsync(_model);
+
+        if (!result.Success)
+        {
+            _formError = result.Error;
+            return;
+        }
+
+        _showForm = false;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Tournament tournament)
+    {
+        // Q3: delete confirmation. Cascades to teams, players and matches.
+        var confirmed = await JS.InvokeAsync<bool>("confirm",
+            $"Delete '{tournament.Title}'? All its teams, players and matches will also be removed.");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        var result = await TournamentService.DeleteTournamentAsync(tournament.TournamentId);
+        _formError = result.Success ? null : result.Error;
+        await LoadAsync();
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Ongoing" => "badge-ongoing",
+        "Completed" => "badge-completed",
+        _ => "badge-upcoming"
+    };
+}

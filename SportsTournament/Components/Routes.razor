@@ -1,0 +1,16 @@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not found | Sports Tournament Manager</PageTitle>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <div class="empty-state">
+                <h1>Page not found</h1>
+                <p>Sorry, there is nothing at this address.</p>
+                <a class="btn btn-primary" href="/">Back to dashboard</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

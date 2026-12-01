@@ -1,0 +1,159 @@
+@page "/"
+@inject IDashboardService DashboardService
+
+@* Q1: Dashboard with meaningful statistics/cards (counts and summary values).
+   All numbers come from LINQ Count / GroupBy / Take queries (see DashboardService
+   and the repositories). *@
+
+<PageTitle>Dashboard | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">Dashboard</h1>
+<p class="page-subtitle">Live overview of tournaments, registrations, players and fixtures.</p>
+
+@if (_loading)
+{
+    <div class="loading">Loading dashboard...</div>
+}
+else if (_stats is null)
+{
+    <div class="alert alert-error">Could not load statistics. Is SQL Server running?</div>
+}
+else if (_stats.TournamentCount == 0)
+{
+    <div class="empty-state">
+        <h2>No tournaments yet</h2>
+        <p>Create your first tournament to start registering teams and scheduling matches.</p>
+        <a class="btn btn-primary" href="tournaments">Go to Tournaments</a>
+    </div>
+}
+else
+{
+    <div class="stat-grid">
+        <div class="stat-card">
+            <div class="stat-value">@_stats.TournamentCount</div>
+            <div class="stat-label">Tournaments</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@_stats.TeamCount</div>
+            <div class="stat-label">Teams</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@_stats.PlayerCount</div>
+            <div class="stat-label">Players</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">@_stats.MatchCount</div>
+            <div class="stat-label">Matches</div>
+        </div>
+        <div class="stat-card stat-accent">
+            <div class="stat-value">@_stats.CompletedMatchCount</div>
+            <div class="stat-label">Completed Matches</div>
+        </div>
+    </div>
+
+    <div class="chip-row">
+        @foreach (var sc in _stats.StatusCounts)
+        {
+            <span class="chip">@sc.Status: <strong>@sc.Total</strong></span>
+        }
+    </div>
+
+    <div class="card">
+        <h2>Tournament overview</h2>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Tournament</th>
+                    <th>Sport</th>
+                    <th>Status</th>
+                    <th>Dates</th>
+                    <th>Teams</th>
+                    <th>Played</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in _stats.TournamentOverview)
+                {
+                    <tr>
+                        <td><strong>@t.Title</strong></td>
+                        <td>@t.Sport</td>
+                        <td><span class="badge @StatusClass(t.Status)">@t.Status</span></td>
+                        <td>@t.StartDate.ToString("dd MMM yyyy") - @t.EndDate.ToString("dd MMM yyyy")</td>
+                        <td><span class="badge badge-neutral">@t.TeamCount</span></td>
+                        <td><span class="badge badge-neutral">@t.PlayedMatches</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="two-col">
+        <div class="card">
+            <h2>Next fixtures</h2>
+            @if (_stats.UpcomingFixtures.Count == 0)
+            {
+                <p class="muted">No scheduled matches.</p>
+            }
+            else
+            {
+                <ul class="match-list">
+                    @foreach (var m in _stats.UpcomingFixtures)
+                    {
+                        <li>
+                            <span class="match-title">@m.HomeTeamName vs @m.AwayTeamName</span>
+                            <span class="muted">@m.MatchDateTime.ToString("ddd, dd MMM yyyy HH:mm") &middot; @m.TournamentTitle</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+        <div class="card">
+            <h2>Recent results</h2>
+            @if (_stats.RecentResults.Count == 0)
+            {
+                <p class="muted">No completed matches yet.</p>
+            }
+            else
+            {
+                <ul class="match-list">
+                    @foreach (var m in _stats.RecentResults)
+                    {
+                        <li>
+                            <span class="match-title">@m.HomeTeamName <strong>@m.HomeScore - @m.AwayScore</strong> @m.AwayTeamName</span>
+                            <span class="muted">@m.MatchDateTime.ToString("ddd, dd MMM yyyy") &middot; @m.TournamentTitle</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardStats? _stats;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _stats = await DashboardService.GetStatsAsync();
+        }
+        catch (Exception)
+        {
+            _stats = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Ongoing" => "badge-ongoing",
+        "Completed" => "badge-completed",
+        "Scheduled" => "badge-scheduled",
+        _ => "badge-upcoming"
+    };
+}

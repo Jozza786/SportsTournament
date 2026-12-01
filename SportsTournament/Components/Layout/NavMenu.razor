@@ -1,0 +1,84 @@
+@* Q1: navigation menu with the required pages and correct @page routes. *@
+
+<div class="brand">
+    <div class="brand-mark">ST</div>
+    <div>
+        <div class="brand-name">Sports Tournament</div>
+        <div class="brand-sub">Manager &middot; CS-284L</div>
+    </div>
+</div>
+
+<nav class="nav">
+    <div class="nav-section">Overview</div>
+
+    <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+        </svg>
+        Dashboard
+    </NavLink>
+
+    <NavLink class="nav-link" href="tournaments">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M8 21h8M12 17v4M7 4h10v3a5 5 0 0 1-10 0V4z"/>
+            <path d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3"/>
+        </svg>
+        Tournaments
+    </NavLink>
+
+    <div class="nav-section">Registration</div>
+
+    <NavLink class="nav-link" href="teams">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6l7-3z"/>
+        </svg>
+        Teams
+    </NavLink>
+
+    <NavLink class="nav-link" href="players">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5"/>
+            <circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.5 0 4 1.5 4 4"/>
+        </svg>
+        Players
+    </NavLink>
+
+    <div class="nav-section">Fixtures</div>
+
+    <NavLink class="nav-link" href="matches">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>
+        </svg>
+        Matches
+    </NavLink>
+
+    <NavLink class="nav-link" href="match-results">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 10l2.5 2.5L16 7"/>
+            <path d="M8 16h8"/>
+        </svg>
+        Result Entry
+    </NavLink>
+
+    <NavLink class="nav-link" href="points-table">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M15 9v11"/>
+        </svg>
+        Points Table
+    </NavLink>
+
+    <div class="nav-section">Info</div>
+
+    <NavLink class="nav-link" href="about">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/>
+        </svg>
+        About
+    </NavLink>
+</nav>
+
+<div class="nav-footer">
+    Blazor Web App &middot; Interactive Server<br />
+    EF Core Code First + SQL Server
+</div>

@@ -1,0 +1,243 @@
+@page "/teams"
+@inject ITeamService TeamService
+@inject ITournamentService TournamentService
+@inject IJSRuntime JS
+
+@* Q1 + Q3: teams page - search/filter, create, update and delete team
+   records, with form validation and delete confirmation.
+   The search box and filter use the LINQ Where/Select query in
+   TeamRepository.SearchAsync (Q4). *@
+
+<PageTitle>Teams | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">Teams</h1>
+<p class="page-subtitle">Register teams for a tournament, search them by name, city or coach, and open a squad.</p>
+
+@if (_formError is not null)
+{
+    <div class="alert alert-error">@_formError</div>
+}
+
+<div class="toolbar">
+    <input type="search" class="input search" placeholder="Search by name, city or coach..."
+           value="@_searchTerm" @oninput="OnSearchChanged" />
+    <select class="input" value="@TournamentFilterText" @onchange="OnTournamentFilterChanged">
+        <option value="">All tournaments</option>
+        @foreach (var t in _tournamentOptions)
+        {
+            <option value="@t.Id">@t.Label</option>
+        }
+    </select>
+    <button class="btn btn-primary" @onclick="OpenAddForm">+ Add Team</button>
+</div>
+
+@if (_showForm)
+{
+    <div class="card form-card">
+        <h2>@(_model.TeamId == 0 ? "Register a new team" : $"Edit team: {_model.Name}")</h2>
+
+        <EditForm Model="_model" OnValidSubmit="SaveAsync" OnInvalidSubmit="OnInvalidSubmit">
+            <DataAnnotationsValidator />
+            <div class="form-grid">
+                <div class="field">
+                    <label for="tm-name">Team name *</label>
+                    <InputText id="tm-name" @bind-Value="_model.Name" placeholder="e.g. Islamabad FC" />
+                    <ValidationMessage For="() => _model.Name" />
+                </div>
+                <div class="field">
+                    <label for="tm-city">City *</label>
+                    <InputText id="tm-city" @bind-Value="_model.City" placeholder="e.g. Islamabad" />
+                    <ValidationMessage For="() => _model.City" />
+                </div>
+                <div class="field">
+                    <label for="tm-coach">Coach / contact *</label>
+                    <InputText id="tm-coach" @bind-Value="_model.Coach" placeholder="e.g. Ali Raza" />
+                    <ValidationMessage For="() => _model.Coach" />
+                </div>
+                <div class="field">
+                    <label for="tm-tournament">Tournament *</label>
+                    <select id="tm-tournament" @bind="_model.TournamentId">
+                        <option value="0">Select a tournament...</option>
+                        @foreach (var t in _tournamentOptions)
+                        {
+                            <option value="@t.Id">@t.Label</option>
+                        }
+                    </select>
+                    @if (_triedSubmit && _model.TournamentId == 0)
+                    {
+                        <span class="validation-error">Please select a tournament.</span>
+                    }
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save team</button>
+                <button type="button" class="btn" @onclick="CloseForm">Cancel</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@if (_loading)
+{
+    <div class="loading">Loading teams...</div>
+}
+else if (_teams.Count == 0)
+{
+    <div class="empty-state">
+        <h2>No teams found</h2>
+        <p>Try a different search term, or register a new team.</p>
+    </div>
+}
+else
+{
+    <div class="card table-card">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Team</th>
+                    <th>City</th>
+                    <th>Coach / contact</th>
+                    <th>Tournament</th>
+                    <th>Players</th>
+                    <th class="actions-col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in _teams)
+                {
+                    <tr>
+                        <td><a class="table-link" href="@($"/teams/{t.TeamId}")">@t.Name</a></td>
+                        <td>@t.City</td>
+                        <td>@t.Coach</td>
+                        <td>@t.TournamentTitle</td>
+                        <td><span class="badge badge-neutral">@t.PlayerCount</span></td>
+                        <td class="actions-col">
+                            <button class="btn btn-sm" @onclick="() => EditAsync(t.TeamId)">Edit</button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(t)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<TeamListItem> _teams = new();
+    private List<TournamentOption> _tournamentOptions = new();
+    private string? _searchTerm;
+    private int? _tournamentFilter;
+    private Team _model = new();
+    private bool _loading = true;
+    private bool _showForm;
+    private bool _triedSubmit;
+    private string? _formError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tournamentOptions = await TournamentService.GetOptionsAsync();
+            await LoadAsync();
+        }
+        catch (Exception)
+        {
+            _formError = "Could not load teams. Make sure SQL Server is running and the connection string is correct.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _teams = await TeamService.GetTeamsAsync(_searchTerm, _tournamentFilter);
+    }
+
+    // Live search (method-syntax Where/Select query runs per keystroke).
+    private async Task OnSearchChanged(ChangeEventArgs e)
+    {
+        _searchTerm = e.Value?.ToString();
+        await LoadAsync();
+    }
+
+    private string TournamentFilterText => _tournamentFilter?.ToString() ?? string.Empty;
+
+    private async Task OnTournamentFilterChanged(ChangeEventArgs e)
+    {
+        _tournamentFilter = int.TryParse(e.Value?.ToString(), out var id) && id > 0 ? id : null;
+        await LoadAsync();
+    }
+
+    private void OpenAddForm()
+    {
+        _model = new Team();
+        _triedSubmit = false;
+        _formError = null;
+        _showForm = true;
+    }
+
+    private async Task EditAsync(int id)
+    {
+        var existing = await TeamService.GetTeamAsync(id);
+        if (existing is null)
+        {
+            _formError = "Team not found.";
+            return;
+        }
+
+        _model = existing;
+        _triedSubmit = false;
+        _formError = null;
+        _showForm = true;
+    }
+
+    private void CloseForm() => _showForm = false;
+
+    private void OnInvalidSubmit()
+    {
+        _triedSubmit = true;
+        _formError = "Please correct the highlighted fields and try again.";
+    }
+
+    private async Task SaveAsync()
+    {
+        _triedSubmit = true;
+        _formError = null;
+
+        if (_model.TournamentId == 0)
+        {
+            _formError = "Please select a tournament for this team.";
+            return;
+        }
+
+        var result = _model.TeamId == 0
+            ? await TeamService.AddTeamAsync(_model)
+            : await TeamService.UpdateTeamAsync(_model);
+
+        if (!result.Success)
+        {
+            _formError = result.Error;
+            return;
+        }
+
+        _showForm = false;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(TeamListItem team)
+    {
+        // Q3: delete with confirmation and business validation
+        var confirmed = await JS.InvokeAsync<bool>("confirm",
+            $"Delete '{team.Name}'? Its players will also be removed. Teams with matches cannot be deleted.");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        var result = await TeamService.DeleteTeamAsync(team.TeamId);
+        _formError = result.Success ? null : result.Error;
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,126 @@
+@page "/teams/{Id:int}"
+@inject ITeamService TeamService
+
+@* Q1: page with a ROUTE PARAMETER - /teams/5 shows the details of team 5.
+   (Q1 assessment item: "use at least one route parameter".) *@
+
+<PageTitle>Team details | Sports Tournament Manager</PageTitle>
+
+@if (_loading)
+{
+    <div class="loading">Loading team...</div>
+}
+else if (_loadError is not null)
+{
+    <div class="alert alert-error">@_loadError</div>
+    <a class="btn btn-primary" href="teams">Back to teams</a>
+}
+else if (_team is null)
+{
+    <div class="empty-state">
+        <h1>Team not found</h1>
+        <p>The team with id @Id does not exist (or was deleted).</p>
+        <a class="btn btn-primary" href="teams">Back to teams</a>
+    </div>
+}
+else
+{
+    <div class="breadcrumbs"><a href="teams">Teams</a> / @(_team.Name)</div>
+
+    <h1 class="page-title">@_team.Name</h1>
+
+    <div class="card detail-card">
+        <dl class="detail-grid">
+            <div><dt>City</dt><dd>@_team.City</dd></div>
+            <div><dt>Coach / contact</dt><dd>@_team.Coach</dd></div>
+            <div><dt>Tournament</dt><dd>@(_team.Tournament?.Title ?? "-")</dd></div>
+            <div><dt>Squad size</dt><dd>@(_squad.Count)</dd></div>
+        </dl>
+    </div>
+
+    <div class="card">
+        <h2>Squad</h2>
+        @if (_squad.Count == 0)
+        {
+            <p class="muted">No players registered yet - add them on the Players page.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr><th>#</th><th>Player</th><th>Position</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in _squad)
+                    {
+                        <tr>
+                            <td><span class="badge badge-neutral">@p.JerseyNumber</span></td>
+                            <td>@p.FullName</td>
+                            <td>@p.Position</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="card">
+        <h2>Matches</h2>
+        @if (_matches.Count == 0)
+        {
+            <p class="muted">No fixtures for this team yet.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr><th>Date</th><th>Tournament</th><th>Opponent (home - away)</th><th>Score</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in _matches)
+                    {
+                        <tr>
+                            <td>@m.MatchDateTime.ToString("dd MMM yyyy HH:mm")</td>
+                            <td>@m.TournamentTitle</td>
+                            <td>@m.HomeTeamName vs @m.AwayTeamName</td>
+                            <td>@(m.HomeScore.HasValue ? $"{m.HomeScore} - {m.AwayScore}" : "-")</td>
+                            <td><span class="badge @(m.Status == "Completed" ? "badge-completed" : "badge-scheduled")">@m.Status</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Route parameter: the team id taken from /teams/{Id:int}.</summary>
+    [Parameter] public int Id { get; set; }
+
+    private Team? _team;
+    private List<PlayerListItem> _squad = new();
+    private List<MatchListItem> _matches = new();
+    private bool _loading = true;
+    private string? _loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _team = await TeamService.GetTeamAsync(Id);
+            if (_team is not null)
+            {
+                _squad = await TeamService.GetSquadAsync(Id);
+                _matches = await TeamService.GetTeamMatchesAsync(Id);
+            }
+        }
+        catch (Exception)
+        {
+            _loadError = "Could not load this team. Make sure SQL Server is running and the connection string is correct.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

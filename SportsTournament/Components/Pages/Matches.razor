@@ -1,0 +1,335 @@
+@page "/matches"
+@inject IMatchService MatchService
+@inject ITournamentService TournamentService
+@inject ITeamService TeamService
+@inject IJSRuntime JS
+
+@* Q1 + Q3 + Q4: fixtures page - filter matches by tournament / status / date
+   range, sort fixtures by date (asc/desc), page through results (Skip/Take),
+   and create / edit / delete match records. *@
+
+<PageTitle>Matches | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">Matches</h1>
+<p class="page-subtitle">Schedule fixtures, filter them by tournament, date or status, and record results.</p>
+
+@if (_formError is not null)
+{
+    <div class="alert alert-error">@_formError</div>
+}
+
+<div class="toolbar toolbar-wrap">
+    <select class="input" value="@TournamentFilterText" @onchange="OnTournamentFilterChanged">
+        <option value="">All tournaments</option>
+        @foreach (var t in _tournamentOptions)
+        {
+            <option value="@t.Id">@t.Label</option>
+        }
+    </select>
+    <select class="input" value="@StatusFilterText" @onchange="OnStatusFilterChanged">
+        <option value="">All statuses</option>
+        <option value="Scheduled">Scheduled</option>
+        <option value="Completed">Completed</option>
+    </select>
+    <label class="inline-label">From <InputDate Type="InputDateType.Date" @bind-Value="_fromDate" class="input" /></label>
+    <label class="inline-label">To <InputDate Type="InputDateType.Date" @bind-Value="_toDate" class="input" /></label>
+    <button class="btn btn-sm" @onclick="ToggleSort">Date: @(_newestFirst ? "newest first" : "oldest first")</button>
+    <button class="btn btn-primary" @onclick="OpenAddForm">+ Add Match</button>
+</div>
+
+@if (_showForm)
+{
+    <div class="card form-card">
+        <h2>@(_model.MatchId == 0 ? "Schedule a new match" : $"Edit match #{_model.MatchId}")</h2>
+
+        <EditForm Model="_model" OnValidSubmit="SaveAsync" OnInvalidSubmit="OnInvalidSubmit">
+            <DataAnnotationsValidator />
+            <div class="form-grid">
+                <div class="field">
+                    <label for="m-tournament">Tournament *</label>
+                    <select id="m-tournament" value="@_model.TournamentId.ToString()" @onchange="OnFormTournamentChanged">
+                        <option value="0">Select a tournament...</option>
+                        @foreach (var t in _tournamentOptions)
+                        {
+                            <option value="@t.Id">@t.Label</option>
+                        }
+                    </select>
+                    @if (_triedSubmit && _model.TournamentId == 0)
+                    {
+                        <span class="validation-error">Please select a tournament.</span>
+                    }
+                </div>
+                <div class="field">
+                    <label for="m-venue">Venue *</label>
+                    <InputText id="m-venue" @bind-Value="_model.Venue" placeholder="e.g. Jinnah Sports Stadium" />
+                    <ValidationMessage For="() => _model.Venue" />
+                </div>
+                <div class="field">
+                    <label for="m-home">Home team *</label>
+                    <select id="m-home" @bind="_model.HomeTeamId">
+                        <option value="0">Select home team...</option>
+                        @foreach (var t in _formTeamOptions)
+                        {
+                            <option value="@t.TeamId">@t.Name</option>
+                        }
+                    </select>
+                    @if (_triedSubmit && _model.HomeTeamId == 0)
+                    {
+                        <span class="validation-error">Please select the home team.</span>
+                    }
+                </div>
+                <div class="field">
+                    <label for="m-away">Away team *</label>
+                    <select id="m-away" @bind="_model.AwayTeamId">
+                        <option value="0">Select away team...</option>
+                        @foreach (var t in _formTeamOptions)
+                        {
+                            <option value="@t.TeamId">@t.Name</option>
+                        }
+                    </select>
+                    @if (_triedSubmit && _model.AwayTeamId == 0)
+                    {
+                        <span class="validation-error">Please select the away team.</span>
+                    }
+                </div>
+                <div class="field">
+                    <label for="m-date">Match date &amp; time *</label>
+                    <InputDate id="m-date" Type="InputDateType.DateTimeLocal" @bind-Value="_model.MatchDateTime" />
+                    <ValidationMessage For="() => _model.MatchDateTime" />
+                </div>
+            </div>
+            <p class="muted">Both teams must belong to the selected tournament, and the date must fall inside its window.</p>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save match</button>
+                <button type="button" class="btn" @onclick="CloseForm">Cancel</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@if (_loading)
+{
+    <div class="loading">Loading fixtures...</div>
+}
+else if (_fixtures.Count == 0)
+{
+    <div class="empty-state">
+        <h2>No matches found</h2>
+        <p>Adjust the filters above or schedule a new match.</p>
+    </div>
+}
+else
+{
+    <div class="card table-card">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Tournament</th>
+                    <th>Home</th>
+                    <th>Score</th>
+                    <th>Away</th>
+                    <th>Venue</th>
+                    <th>Status</th>
+                    <th class="actions-col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in _fixtures)
+                {
+                    <tr>
+                        <td>@m.MatchDateTime.ToString("dd MMM yyyy HH:mm")</td>
+                        <td>@m.TournamentTitle</td>
+                        <td>@m.HomeTeamName</td>
+                        <td><strong>@(m.HomeScore.HasValue ? $"{m.HomeScore} - {m.AwayScore}" : "vs")</strong></td>
+                        <td>@m.AwayTeamName</td>
+                        <td>@m.Venue</td>
+                        <td><span class="badge @(m.Status == "Completed" ? "badge-completed" : "badge-scheduled")">@m.Status</span></td>
+                        <td class="actions-col">
+                            @if (m.Status == "Scheduled")
+                            {
+                                <a class="btn btn-sm btn-accent" href="@($"/match-results?matchId={m.MatchId}")">Result</a>
+                            }
+                            <button class="btn btn-sm" @onclick="() => EditAsync(m.MatchId)">Edit</button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(m)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="pager">
+        <button class="btn btn-sm" disabled="@(_page <= 1)" @onclick="PrevPage">Previous</button>
+        <span class="muted">Page @_page of @_totalPages</span>
+        <button class="btn btn-sm" disabled="@(_page >= _totalPages)" @onclick="NextPage">Next</button>
+        <span class="muted">@_totalCount match(es)</span>
+    </div>
+}
+
+@code {
+    private List<MatchListItem> _fixtures = new();
+    private List<TournamentOption> _tournamentOptions = new();
+    private List<TeamOption> _formTeamOptions = new();
+    private Match _model = new();
+    private MatchFilter _filter = new();
+    private int _page = 1;
+    private int _totalPages = 1;
+    private int _totalCount;
+    private bool _newestFirst;
+    private bool _loading = true;
+    private bool _showForm;
+    private bool _triedSubmit;
+    private string? _formError;
+    private DateTime? _fromDate;
+    private DateTime? _toDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tournamentOptions = await TournamentService.GetOptionsAsync();
+            await LoadAsync();
+        }
+        catch (Exception)
+        {
+            _formError = "Could not load fixtures. Make sure SQL Server is running and the connection string is correct.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _filter.TournamentId = _tournamentFilter;
+        _filter.Status = _statusFilter;
+        _filter.From = _fromDate;
+        _filter.To = _toDate;
+        _filter.NewestFirst = _newestFirst;
+        _filter.Page = _page;
+
+        _fixtures = await MatchService.GetFixturesAsync(_filter);
+        _totalCount = await MatchService.CountFixturesAsync(_filter);
+        _totalPages = Math.Max(1, (int)Math.Ceiling(_totalCount / (double)_filter.PageSize));
+    }
+
+    private int? _tournamentFilter;
+    private string? _statusFilter;
+
+    private string TournamentFilterText => _tournamentFilter?.ToString() ?? string.Empty;
+    private string StatusFilterText => _statusFilter ?? string.Empty;
+
+    private async Task OnTournamentFilterChanged(ChangeEventArgs e)
+    {
+        _tournamentFilter = int.TryParse(e.Value?.ToString(), out var id) && id > 0 ? id : null;
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task OnStatusFilterChanged(ChangeEventArgs e)
+    {
+        _statusFilter = e.Value?.ToString() is { Length: > 0 } s ? s : null;
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task ToggleSort()
+    {
+        _newestFirst = !_newestFirst;
+        await LoadAsync();
+    }
+
+    private async Task PrevPage() { _page--; await LoadAsync(); }
+    private async Task NextPage() { _page++; await LoadAsync(); }
+
+    private void OpenAddForm()
+    {
+        _model = new Match();
+        _formTeamOptions = new List<TeamOption>();
+        _triedSubmit = false;
+        _formError = null;
+        _showForm = true;
+    }
+
+    // Loading the teams of the chosen tournament keeps both team selects consistent.
+    private async Task OnFormTournamentChanged(ChangeEventArgs e)
+    {
+        _model.TournamentId = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        _formTeamOptions = _model.TournamentId > 0
+            ? await TeamService.GetTeamOptionsAsync(_model.TournamentId)
+            : new List<TeamOption>();
+        _model.HomeTeamId = 0;
+        _model.AwayTeamId = 0;
+    }
+
+    private async Task EditAsync(int id)
+    {
+        var existing = await MatchService.GetMatchAsync(id);
+        if (existing is null)
+        {
+            _formError = "Match not found.";
+            return;
+        }
+
+        _model = existing;
+        _formTeamOptions = await TeamService.GetTeamOptionsAsync(_model.TournamentId);
+        _triedSubmit = false;
+        _formError = null;
+        _showForm = true;
+    }
+
+    private void CloseForm() => _showForm = false;
+
+    private void OnInvalidSubmit()
+    {
+        _triedSubmit = true;
+        _formError = "Please correct the highlighted fields and try again.";
+    }
+
+    private async Task SaveAsync()
+    {
+        _triedSubmit = true;
+        _formError = null;
+
+        if (_model.TournamentId == 0)
+        {
+            _formError = "Please select a tournament.";
+            return;
+        }
+
+        if (_model.HomeTeamId == 0 || _model.AwayTeamId == 0)
+        {
+            _formError = "Please select both teams.";
+            return;
+        }
+
+        var result = _model.MatchId == 0
+            ? await MatchService.AddMatchAsync(_model)
+            : await MatchService.UpdateMatchAsync(_model);
+
+        if (!result.Success)
+        {
+            _formError = result.Error;
+            return;
+        }
+
+        _showForm = false;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(MatchListItem match)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm",
+            $"Delete the match {match.HomeTeamName} vs {match.AwayTeamName} on {match.MatchDateTime:dd MMM yyyy}?");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        var result = await MatchService.DeleteMatchAsync(match.MatchId);
+        _formError = result.Success ? null : result.Error;
+        await LoadAsync();
+    }
+}

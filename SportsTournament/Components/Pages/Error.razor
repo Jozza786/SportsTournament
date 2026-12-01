@@ -1,0 +1,12 @@
+@page "/error"
+@* Shown by the exception handler middleware when the environment is Production. *@
+
+<PageTitle>Error | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">Error</h1>
+<div class="alert alert-error">
+    <strong>An error occurred while processing your request.</strong>
+    Please make sure SQL Server / LocalDB is running and the connection string
+    in appsettings.json is correct, then try again.
+</div>
+<a class="btn btn-primary" href="/">Back to dashboard</a>

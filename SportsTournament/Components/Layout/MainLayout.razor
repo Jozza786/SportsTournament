@@ -1,0 +1,18 @@
+@inherits LayoutComponentBase
+
+@* Q1: coherent layout - fixed sidebar navigation + main content area. *@
+
+<div class="app">
+    <aside class="sidebar">
+        <NavMenu />
+    </aside>
+    <main class="main">
+        <article class="content">
+            @Body
+        </article>
+        <footer class="footer">
+            CS-284L Visual Programming Lab &middot; Sports Tournament &amp; Team Management System
+            &middot; Blazor Server + EF Core + SQL Server
+        </footer>
+    </main>
+</div>

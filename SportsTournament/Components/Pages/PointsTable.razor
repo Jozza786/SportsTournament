@@ -1,0 +1,150 @@
+@page "/points-table"
+@inject IPointsTableService PointsTableService
+@inject ITournamentService TournamentService
+@inject IScoringRule ScoringRule
+
+@* Q4: the points table is computed by PointsTableService with LINQ
+   aggregation (GroupBy / Sum / Count) and the injected IScoringRule
+   (Win = 3, Draw = 1, Loss = 0 - Q5 OCP/LSP). *@
+
+<PageTitle>Points Table | Sports Tournament Manager</PageTitle>
+
+<h1 class="page-title">Points Table</h1>
+<p class="page-subtitle">Standings computed from completed matches. Scoring rule: <strong>@ScoringRule.Name</strong></p>
+
+@if (_loading)
+{
+    <div class="loading">Loading points table...</div>
+}
+else if (_loadError is not null)
+{
+    <div class="alert alert-error">@_loadError</div>
+}
+else if (_tournaments.Count == 0)
+{
+    <div class="empty-state">
+        <h2>No tournaments yet</h2>
+        <p>Create a tournament first - see the Tournaments page.</p>
+        <a class="btn btn-primary" href="tournaments">Go to Tournaments</a>
+    </div>
+}
+else
+{
+    <div class="toolbar">
+        <select class="input" value="@_selectedTournamentId.ToString()" @onchange="OnTournamentChanged">
+            @foreach (var t in _tournaments)
+            {
+                <option value="@t.TournamentId">@t.Title (@t.Sport)</option>
+            }
+        </select>
+    </div>
+
+    @if (_table.Count == 0)
+    {
+        <div class="empty-state">
+            <h2>No teams in this tournament</h2>
+            <p>Register teams first - see the Teams page.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card table-card">
+            <table class="data-table points-table">
+                <thead>
+                    <tr>
+                        <th>Pos</th>
+                        <th>Team</th>
+                        <th>P</th>
+                        <th>W</th>
+                        <th>D</th>
+                        <th>L</th>
+                        <th>GF</th>
+                        <th>GA</th>
+                        <th>GD</th>
+                        <th>Pts</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _table)
+                    {
+                        <tr class="@(row.Position == 1 ? "leader-row" : "")">
+                            <td>@row.Position</td>
+                            <td><strong>@row.TeamName</strong></td>
+                            <td>@row.Played</td>
+                            <td>@row.Won</td>
+                            <td>@row.Drawn</td>
+                            <td>@row.Lost</td>
+                            <td>@row.GoalsFor</td>
+                            <td>@row.GoalsAgainst</td>
+                            <td class="@(row.GoalDifference > 0 ? "gd-positive" : row.GoalDifference < 0 ? "gd-negative" : "")">
+                                @(row.GoalDifference > 0 ? "+" : "")@row.GoalDifference
+                            </td>
+                            <td><strong>@row.Points</strong></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="table-note">P = played, W = won, D = drawn, L = lost, GF = goals/points for, GA = against, GD = difference, Pts = total points.</p>
+        </div>
+
+        @if (_hasCompletedMatches)
+        {
+            <p class="muted">Only matches with Status = "Completed" are counted. Enter results on the Match Result Entry page.</p>
+        }
+        else
+        {
+            <div class="alert alert-info">No completed matches in this tournament yet - the table shows all teams with zero points.</div>
+        }
+    }
+}
+
+@code {
+    private List<Tournament> _tournaments = new();
+    private List<PointsRow> _table = new();
+    private int _selectedTournamentId;
+    private bool _hasCompletedMatches;
+    private bool _loading = true;
+    private string? _loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tournaments = await TournamentService.GetTournamentsAsync();
+
+            if (_tournaments.Count > 0)
+            {
+                _selectedTournamentId = _tournaments[0].TournamentId;
+                await LoadTableAsync();
+            }
+        }
+        catch (Exception)
+        {
+            _loadError = "Could not load the points table. Make sure SQL Server is running and the connection string is correct.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnTournamentChanged(ChangeEventArgs e)
+    {
+        _selectedTournamentId = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        await LoadTableAsync();
+    }
+
+    private async Task LoadTableAsync()
+    {
+        if (_selectedTournamentId > 0)
+        {
+            _table = await PointsTableService.GetTableAsync(_selectedTournamentId);
+            _hasCompletedMatches = _table.Any(r => r.Played > 0);
+        }
+        else
+        {
+            _table = new List<PointsRow>();
+            _hasCompletedMatches = false;
+        }
+    }
+}
